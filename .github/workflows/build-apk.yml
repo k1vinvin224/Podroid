@@ -1,0 +1,38 @@
+name: build-apk
+
+# Full APK build on a GitHub runner: native components (initramfs, Alpine
+# rootfs, QEMU, UML kernels) via build-all.sh's Docker stages, then Gradle.
+# Produces an installable app-debug.apk — useful when building from an
+# environment without Docker (e.g. a phone).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build everything (native + APK)
+        run: ./build-all.sh all
+
+      - name: Locate APK
+        id: apk
+        run: |
+          f=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          echo "path=$f" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$f")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: podroid-debug-apk
+          path: ${{ steps.apk.outputs.path }}
+          retention-days: 30
