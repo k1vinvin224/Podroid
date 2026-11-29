@@ -17,14 +17,16 @@ jobs:
       - name: Build UML kernels
         run: |
           commit=$(grep -E '^podroidUmlKernelCommit=' gradle.properties | cut -d= -f2)
-          # Same shape as build-all.sh: the main build context is the
-          # build-uml/ directory (Dockerfile.uml COPYs kernel/ etc. from it),
-          # and the repo root is a named context for podroid-uml.c.
+          # Verbatim shape of build-all.sh build_uml(): main context is the
+          # build-uml/ directory (Dockerfile.uml COPYs kernel/ from it),
+          # Dockerfile path is outside that context, repo root is the named
+          # "repo" context for podroid-uml.c.
           docker build --network=host \
             --build-arg "UML_COMMIT=${commit}" \
             --build-context "repo=${{ github.workspace }}" \
-            -f Dockerfile.uml \
-            -t podroid-uml-builder --target artifacts .
+            -f "${{ github.workspace }}/build-uml/Dockerfile.uml" \
+            -t podroid-uml-builder --target artifacts \
+            "${{ github.workspace }}/build-uml"
 
       - name: Extract artifacts
         run: |
