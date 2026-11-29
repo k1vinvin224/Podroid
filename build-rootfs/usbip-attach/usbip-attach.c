@@ -13,6 +13,7 @@
 //   3240, busid to 1-1 (the only busid podroid-usbipd ever answers with).
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
