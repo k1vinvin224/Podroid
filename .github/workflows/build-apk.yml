@@ -10,9 +10,17 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04-arm  # free arm64 runner for public repos: the qemu/rootfs Dockerfiles are arm64-only
+    # x86_64 runner: the main Dockerfile mixes an arm64 base image (apk steps,
+    # shell) with the x86_64 NDK (all compilers) — binfmt/qemu-user emulates
+    # the arm64 shell steps while compilation stays native-fast.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up QEMU (arm64 container steps on the x86_64 runner)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
 
       - uses: actions/setup-java@v4
         with:
