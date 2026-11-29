@@ -27,6 +27,9 @@ git checkout -q FETCH_HEAD
 echo "UML tree at $(git rev-parse HEAD)"
 git apply "$HERE/kernel/memfd-physmem.patch"
 git apply "$HERE/kernel/hostfs-confine.patch"
+if [ -f "$HERE/kernel/debug-abort-trace.patch" ]; then
+    git apply "$HERE/kernel/debug-abort-trace.patch"
+fi
 
 KDIR="$HERE/kernel"
 BASE_FRAGS="config/docker.config config/smp.config $KDIR/netfilter.config $KDIR/usbip.config $KDIR/podroid-parity.config $KDIR/podroid-uml-extra.config"

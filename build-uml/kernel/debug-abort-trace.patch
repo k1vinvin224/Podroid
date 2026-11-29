@@ -1,0 +1,20 @@
+diff --git a/arch/um/os-Linux/util.c b/arch/um/os-Linux/util.c
+--- a/arch/um/os-Linux/util.c
++++ b/arch/um/os-Linux/util.c
+@@ -114,6 +114,17 @@ static inline void __attribute__ ((noreturn)) uml_abort(void)
+ void os_dump_core(void)
+ {
+ 	int pid;
++	{
++		/*
++		 * Debug: os_dump_core's only output channel is the kernel
++		 * console, which is often the very thing that failed to open.
++		 * Write the caller trace straight to stderr so a silent
++		 * abort becomes diagnosable.
++		 */
++		void *bt[16];
++		int n = backtrace(bt, 16);
++		backtrace_symbols_fd(bt, n, 2);
++	}
+ 
+ 	signal(SIGSEGV, SIG_DFL);
