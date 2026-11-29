@@ -1,26 +1,3 @@
-diff --git a/arch/um/os-Linux/util.c b/arch/um/os-Linux/util.c
---- a/arch/um/os-Linux/util.c
-+++ b/arch/um/os-Linux/util.c
-@@ -13,6 +13,7 @@
- #include <termios.h>
- #include <sys/wait.h>
- #include <sys/mman.h>
-+#include <execinfo.h>
- #include <sys/utsname.h>
- #include <sys/random.h>
- #include <init.h>
-@@ -114,6 +115,11 @@
- void os_dump_core(void)
- {
- 	int pid;
-+	{
-+		void *bt[16];
-+		int n = backtrace(bt, 16);
-+		backtrace_symbols_fd(bt, n, 2);
-+	}
- 
- 	signal(SIGSEGV, SIG_DFL);
- 
 diff --git a/arch/um/kernel/um_arch.c b/arch/um/kernel/um_arch.c
 --- a/arch/um/kernel/um_arch.c
 +++ b/arch/um/kernel/um_arch.c
