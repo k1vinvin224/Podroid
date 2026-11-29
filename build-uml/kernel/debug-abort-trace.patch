@@ -1,7 +1,49 @@
 diff --git a/arch/um/os-Linux/util.c b/arch/um/os-Linux/util.c
 --- a/arch/um/os-Linux/util.c
 +++ b/arch/um/os-Linux/util.c
-@@ -114,6 +114,17 @@
+@@ -111,9 +111,59 @@
+ 	signal(SIGTERM, SIG_DFL);
+ }
+ 
++
++/*
++ * Debug: write the whole panic kmsg buffer to stderr. The console is
++ * usually the thing that failed, so its buffered "why" never prints.
++ */
++#include <linux/kmsg_dump.h>
++
++static void stderr_panic_dump(struct kmsg_dumper *dumper,
++			      struct kmsg_dump_detail *detail)
++{
++	struct kmsg_dump_iter iter;
++	char buf[256];
++	size_t len;
++	static const char hdr[] = "\n*** PANIC kmsg (stderr) ***\n";
++
++	write(2, hdr, sizeof(hdr) - 1);
++	kmsg_dump_rewind(&iter);
++	while (kmsg_dump_get_line(&iter, false, buf, sizeof(buf), &len)) {
++		size_t done = 0;
++		while (done < len) {
++			ssize_t w = write(2, buf + done, len - done);
++			if (w <= 0)
++				return;
++			done += (size_t)w;
++		}
++	}
++}
++
++static struct kmsg_dumper stderr_dumper = {
++	.dump = stderr_panic_dump,
++	.max_reason = KMSG_DUMP_PANIC,
++};
++
++static int __init stderr_dumper_init(void)
++{
++	return kmsg_dump_register(&stderr_dumper);
++}
++late_initcall(stderr_dumper_init);
++
  void os_dump_core(void)
  {
  	int pid;
