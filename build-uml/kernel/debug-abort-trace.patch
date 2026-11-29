@@ -9,59 +9,11 @@ diff --git a/arch/um/os-Linux/util.c b/arch/um/os-Linux/util.c
  #include <sys/utsname.h>
  #include <sys/random.h>
  #include <init.h>
-@@ -111,9 +112,59 @@
- 	signal(SIGTERM, SIG_DFL);
- }
- 
-+
-+/*
-+ * Debug: write the whole panic kmsg buffer to stderr. The console is
-+ * usually the thing that failed, so its buffered "why" never prints.
-+ */
-+#include <linux/kmsg_dump.h>
-+
-+static void stderr_panic_dump(struct kmsg_dumper *dumper,
-+			      struct kmsg_dump_detail *detail)
-+{
-+	struct kmsg_dump_iter iter;
-+	char buf[256];
-+	size_t len;
-+	static const char hdr[] = "\n*** PANIC kmsg (stderr) ***\n";
-+
-+	write(2, hdr, sizeof(hdr) - 1);
-+	kmsg_dump_rewind(&iter);
-+	while (kmsg_dump_get_line(&iter, false, buf, sizeof(buf), &len)) {
-+		size_t done = 0;
-+		while (done < len) {
-+			ssize_t w = write(2, buf + done, len - done);
-+			if (w <= 0)
-+				return;
-+			done += (size_t)w;
-+		}
-+	}
-+}
-+
-+static struct kmsg_dumper stderr_dumper = {
-+	.dump = stderr_panic_dump,
-+	.max_reason = KMSG_DUMP_PANIC,
-+};
-+
-+static int __init stderr_dumper_init(void)
-+{
-+	return kmsg_dump_register(&stderr_dumper);
-+}
-+late_initcall(stderr_dumper_init);
-+
+@@ -114,6 +115,11 @@
  void os_dump_core(void)
  {
  	int pid;
 +	{
-+		/*
-+		 * Debug: os_dump_core's only output channel is the kernel
-+		 * console, which is often the very thing that failed to open.
-+		 * Write the caller trace straight to stderr so a silent
-+		 * abort becomes diagnosable.
-+		 */
 +		void *bt[16];
 +		int n = backtrace(bt, 16);
 +		backtrace_symbols_fd(bt, n, 2);
@@ -69,3 +21,30 @@ diff --git a/arch/um/os-Linux/util.c b/arch/um/os-Linux/util.c
  
  	signal(SIGSEGV, SIG_DFL);
  
+diff --git a/arch/um/kernel/um_arch.c b/arch/um/kernel/um_arch.c
+--- a/arch/um/kernel/um_arch.c
++++ b/arch/um/kernel/um_arch.c
+@@ -232,6 +232,23 @@
+ static int panic_exit(struct notifier_block *self, unsigned long unused1,
+ 		      void *unused2)
+ {
++	/*
++	 * Debug: the panic text is trapped in the printk ring buffer when the
++	 * console is the thing that failed to open. Stream it to stderr
++	 * (host fd 2) directly so a "silent" abort becomes diagnosable.
++	 */
++	{
++		static struct kmsg_dump_iter iter;
++		static char buf[4096];
++		size_t len = 0;
++
++		kmsg_dump_rewind(&iter);
++		if (kmsg_dump_get_buffer(&iter, false, buf, sizeof(buf), &len) && len > 0) {
++			static const char hdr[] = "\n*** PANIC kmsg (stderr) ***\n";
++			os_write_file(2, hdr, sizeof(hdr) - 1);
++			os_write_file(2, buf, len);
++		}
++	}
+ 	kmsg_dump(KMSG_DUMP_PANIC);
+ 	bust_spinlocks(1);
+ 	bust_spinlocks(0);
