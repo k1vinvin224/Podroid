@@ -1,0 +1,43 @@
+name: build-uml
+
+# Builds the UML guest kernels with the repo's own Dockerfile.uml on a GitHub
+# runner, for situations where no local Docker is available (e.g. building
+# from Termux). Artifacts: libuml-4k.so, libuml-16k.so, the stubs,
+# libpodroid-uml.so and the GPL source tarball.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build UML kernels
+        run: |
+          commit=$(grep -E '^podroidUmlKernelCommit=' gradle.properties | cut -d= -f2)
+          docker build --network=host \
+            --build-arg "UML_COMMIT=${commit}" \
+            --build-context "repo=${{ github.workspace }}" \
+            -f build-uml/Dockerfile.uml \
+            -t podroid-uml-builder --target artifacts .
+
+      - name: Extract artifacts
+        run: |
+          docker rm -f podroid-uml-extract 2>/dev/null || true
+          docker create --name podroid-uml-extract podroid-uml-builder /bin/true
+          mkdir -p out
+          for f in libuml-4k.so libuml-16k.so libumlstub-4k.so libumlstub-16k.so libpodroid-uml.so; do
+            docker cp "podroid-uml-extract:/${f}" out/
+          done
+          commit=$(grep -E '^podroidUmlKernelCommit=' gradle.properties | cut -d= -f2)
+          docker cp "podroid-uml-extract:/uml-source-${commit}.tar.zst" out/
+          docker rm -f podroid-uml-extract
+          ls -la out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uml-kernels
+          path: out/
+          retention-days: 30
