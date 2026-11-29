@@ -1,0 +1,37 @@
+#!/bin/sh
+# podroid-usb-attach - keeps the guest's usbip-vhci ports filled.
+#
+# The Android app exports each UsbManager-granted device through its own
+# podroid-usbipd instance (see podroid-usbipd.c), all on 10.0.2.2, ports
+# 3240+. Every usbipd answers `usbip list -r` with exactly one device,
+# busid "1-1", so multiple devices show up as several "1-1" entries and
+# vhci accepts each attach on its next free port. This watcher polls and
+# attaches any busid not yet attached, covering boot-time and hot-plug;
+# vanished devices drop out of the remote list and vhci reports them dead
+# on its own.
+#
+# Exits immediately when the backend is not UML; the init script guards
+# too, but this makes manual runs safe.
+
+[ "$(sed -n 's/.*podroid\.backend=\([a-z]*\).*/\1/p' /proc/cmdline)" = "uml" ] || exit 0
+command -v usbip >/dev/null 2>&1 || exit 0
+
+HOST=10.0.2.2
+
+while :; do
+    # One line per exported device; podroid-usbipd always uses busid "1-1".
+    BUSIDS=$(usbip list -r "$HOST" 2>/dev/null | sed -n 's/^ *\([0-9]\+-[0-9]\+\): .*/\1/p')
+    if [ -n "$BUSIDS" ]; then
+        ATTACHED=$(usbip port 2>/dev/null | sed -n 's/.*Port [0-9]*.*busid \([^,]*\).*/\1/p')
+        for b in $BUSIDS; do
+            case " $ATTACHED " in
+                *" $b "*) ;;
+                *)
+                    echo "podroid-usb: attaching $b from $HOST" > /dev/console
+                    usbip attach -r "$HOST" -b "$b" 2>/dev/null
+                    ;;
+            esac
+        done
+    fi
+    sleep 3
+done
