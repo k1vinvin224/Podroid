@@ -1,0 +1,57 @@
+#!/bin/sh
+# kali - enter a persistent Kali Linux container with the guest's network stack.
+#
+# Why a container: the Podroid rootfs is Alpine-coupled (initramfs, OpenRC
+# services, squashfs layout, the app's control protocol), but the wifi tooling
+# users want lives in Kali. Containers share this kernel, so wlan0 - including
+# monitor mode and AP - is usable inside with --net=host, at zero overhead.
+#
+# First run pulls the Kali rootfs from a CN-friendly mirror and installs the
+# wireless toolset; later runs are instant.
+
+set -eu
+
+NAME=kali
+IMAGE=docker.m.daocloud.io/kalilinux/kali-rolling
+
+# Keep the container's apt fast: pre-seed kali's own mirrors, they are
+# reachable from the guest directly.
+SEED='echo "deb http://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware" > /etc/apt/sources.list'
+
+TOOLS="aircrack-ng hcxdump hcxtools hostapd iw wireless-tools net-tools tcpdump"
+
+ensure() {
+    if ! podman container exists "$NAME" 2>/dev/null; then
+        echo "[kali] pulling $IMAGE (first run only)..." > /dev/console
+        podman pull -q "$IMAGE"
+        podman run -d --name "$NAME" \
+            --net=host --privileged \
+            -v /dev:/dev \
+            "$IMAGE" sleep infinity
+        podman exec "$NAME" sh -c "$SEED && apt-get update -qq && \
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $TOOLS && apt-get clean" \
+            > /dev/console 2>&1 || \
+            echo "[kali] tool install failed; run 'kali-fix' later" > /dev/console
+        echo "[kali] ready" > /dev/console
+    fi
+}
+
+case "${1:-}" in
+    fix)
+        podman exec "$NAME" sh -c "$SEED && apt-get update && \
+            DEBIAN_FRONTEND=noninteractive apt-get install -y $TOOLS"
+        ;;
+    reset)
+        podman rm -f "$NAME" 2>/dev/null || true
+        echo "[kali] container removed; next 'kali' recreates it"
+        ;;
+    ""|sh|bash)
+        ensure
+        exec podman exec -it "$NAME" bash
+        ;;
+    *)
+        # passthrough: run any command inside kali, e.g. `kali aircrack-ng --help`
+        ensure
+        exec podman exec -it "$NAME" "$@"
+        ;;
+esac

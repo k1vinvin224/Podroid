@@ -182,8 +182,11 @@ class SettingsRepository @Inject constructor(
     val engineSelection: Flow<EngineSelection> = context.dataStore.data
         .catch { e -> if (e is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw e }
         .map { prefs ->
-            runCatching { EngineSelection.valueOf(prefs[KEY_ENGINE_SELECTION] ?: "AUTO") }
-                .getOrDefault(EngineSelection.AUTO)
+            // UML is the preferred backend (native speed + USB passthrough via
+            // usbipd); decideBackend falls back to QEMU automatically whenever
+            // the probe hasn't passed, so this default is always safe.
+            runCatching { EngineSelection.valueOf(prefs[KEY_ENGINE_SELECTION] ?: "UML") }
+                .getOrDefault(EngineSelection.UML)
         }
 
     suspend fun setDarkTheme(value: Boolean)             = set(KEY_DARK_THEME, value)
