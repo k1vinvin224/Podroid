@@ -580,6 +580,8 @@ class SettingsViewModel @Inject constructor(
             "LanguageManager", "Ninep2000LServer", "PodroidApp", "PodroidService",
             "PodroidVM-err", "QemuBootMonitor", "QemuEngine", "QmpClient",
             "SettingsViewModel", "TerminalVM", "UpdateRepository", "UsbPassthrough",
+            "UmlCommandBuilder", "UmlEngine", "UmlProbe", "UmlProcessTree",
+            "PodroidUml-err", "PodroidUmlProbe-err",
             "VmControlReceiver", "VsockControlChannel", "VsockPortForwarder",
             "VsockUdpForwarder", "X11Stats", "X11ViewModel",
         )
