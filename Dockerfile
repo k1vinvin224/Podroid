@@ -338,6 +338,10 @@ RUN ${CC} --sysroot=${LLVM}/sysroot -target aarch64-linux-android26 -fPIE -pie -
 COPY podroid-launcher.c /tmp/podroid-launcher.c
 RUN ${CC} --sysroot=${LLVM}/sysroot -target aarch64-linux-android26 -fPIE -pie -Wl,-z,max-page-size=16384 /tmp/podroid-launcher.c -o /opt/qemu-out/libpodroid-launcher.so
 
+# USB/IP server for the UML backend (see podroid-usbipd.c)
+COPY podroid-usbipd.c /tmp/podroid-usbipd.c
+RUN ${CC} --sysroot=${LLVM}/sysroot -target aarch64-linux-android26 -fPIE -pie -O2 -Wl,-z,max-page-size=16384 /tmp/podroid-usbipd.c -o /opt/qemu-out/libpodroid-usbipd.so -pthread
+
 # Soname fix
 RUN cp /opt/qemu-out/bin/qemu-system-aarch64 /opt/qemu-out/libqemu-system-aarch64.so \
     && cp /opt/qemu-out/lib/libslirp.so.0 /opt/qemu-out/libslirp.so \
@@ -357,5 +361,6 @@ COPY --from=qemu-builder /opt/qemu-out/libqemu-system-aarch64.so /libqemu-system
 COPY --from=qemu-builder /opt/qemu-out/libslirp.so /libslirp.so
 COPY --from=qemu-builder /opt/qemu-out/libpodroid-bridge.so /libpodroid-bridge.so
 COPY --from=qemu-builder /opt/qemu-out/libpodroid-launcher.so /libpodroid-launcher.so
+COPY --from=qemu-builder /opt/qemu-out/libpodroid-usbipd.so /libpodroid-usbipd.so
 COPY --from=qemu-builder /opt/qemu-out/share/qemu/efi-virtio.rom /qemu/efi-virtio.rom
 COPY --from=qemu-builder /opt/qemu-out/share/qemu/keymaps/ /qemu/keymaps/

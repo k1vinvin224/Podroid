@@ -31,6 +31,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import java.io.File
 import androidx.core.content.ContextCompat
 import com.excp.podroid.engine.VmEngine
 import com.excp.podroid.engine.VmState
@@ -52,11 +53,18 @@ class UsbPassthroughManager @Inject constructor(
     private val engine: VmEngine,
 ) {
 
+    private val umlBridge by lazy {
+        UmlUsbBridge(File(context.applicationInfo.nativeLibraryDir), usbManager)
+    }
+
     /** A device currently handed over to the guest. */
     private data class Entry(
         val connection: UsbDeviceConnection,
-        val fdSetId: Int,
-        val qemuId: String,
+        // QEMU path: QMP fdset + usb-host id.
+        val fdSetId: Int = -1,
+        val qemuId: String? = null,
+        // UML path: usbipd TCP port the guest attaches to (relative to 10.0.2.2).
+        val umlPort: Int = -1,
     )
 
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -104,7 +112,9 @@ class UsbPassthroughManager @Inject constructor(
             Log.i(TAG, "USB passthrough not armed: not available on the $backend backend")
             return
         }
-        if (engine.qmpClient == null) {
+        // UML passthrough rides on usbipd instead of QMP, so only the QEMU
+        // backend needs a live QMP channel here.
+        if (backend == "qemu" && engine.qmpClient == null) {
             Log.i(TAG, "USB passthrough not armed: active backend has no QMP channel")
             return
         }
@@ -139,6 +149,7 @@ class UsbPassthroughManager @Inject constructor(
         val entries = active.values.toList()
         active.clear()
         for (e in entries) runCatching { e.connection.close() }
+        if (backendSupportsPassthrough("uml")) umlBridge.releaseAll()
         Log.d(TAG, "USB passthrough disarmed — released ${entries.size} device(s)")
     }
 
@@ -174,6 +185,10 @@ class UsbPassthroughManager @Inject constructor(
             if (active.containsKey(device.deviceName)) return
 
             if (!backendSupportsPassthrough(engine.backendId)) return
+            if (engine.backendId == "uml") {
+                attachUml(device)
+                return
+            }
             val qmp = engine.qmpClient
             if (qmp == null) {
                 Log.w(TAG, "No QMP client — USB passthrough needs the QEMU backend")
@@ -225,12 +240,49 @@ class UsbPassthroughManager @Inject constructor(
         }
     }
 
+    /**
+     * UML path: spawn one usbipd per device and hand over the granted fd.
+     * The guest sees the device once it runs `usbip attach -r 10.0.2.2 -b
+     * <busid>`; podroid-usbipd.c exports every device with busid "1-1".
+     */
+    private fun attachUml(device: UsbDevice) {
+        if (umlBridge.deviceCount >= MAX_UML_DEVICES) {
+            Log.w(TAG, "UML passthrough: device limit reached, ignoring ${device.deviceName}")
+            return
+        }
+        val connection = usbManager.openDevice(device)
+        if (connection == null) {
+            Log.w(TAG, "openDevice() failed for ${device.deviceName}")
+            return
+        }
+        val port = umlBridge.attach(device, connection)
+        if (port == null) {
+            connection.close()
+            return
+        }
+        if (!started) {
+            // stop() ran while we were attaching; undo.
+            connection.close()
+            return
+        }
+        active[device.deviceName] = Entry(connection = connection, umlPort = port)
+        Log.i(TAG, "Passed USB device ${device.deviceName} -> guest (usbipd port $port)")
+    }
+
     private suspend fun detach(deviceName: String) {
         mutex.withLock {
             val entry = active.remove(deviceName) ?: return
+            if (entry.umlPort >= 0) {
+                // usbipd owns the fd now; closing the connection kills its
+                // ioctls. The server exits when its fd dies or we stop().
+                runCatching { entry.connection.close() }
+                Log.i(TAG, "Released USB device $deviceName from guest (usbipd)")
+                return
+            }
             engine.qmpClient?.let { qmp ->
-                qmp.deviceDel(entry.qemuId)
-                    .onFailure { Log.w(TAG, "device_del failed for $deviceName (${entry.qemuId})", it) }
+                val qemuId = entry.qemuId ?: return
+                qmp.deviceDel(qemuId)
+                    .onFailure { Log.w(TAG, "device_del failed for $deviceName ($qemuId)", it) }
                 qmp.removeFd(entry.fdSetId)
                     .onFailure { Log.w(TAG, "remove-fd failed for fdset ${entry.fdSetId}", it) }
             }
@@ -251,8 +303,15 @@ class UsbPassthroughManager @Inject constructor(
         private const val TAG = "UsbPassthrough"
         private const val ACTION_USB_PERMISSION = "com.excp.podroid.action.USB_PERMISSION"
 
-        /** USB passthrough needs QEMU's own QMP (`add-fd` + `device_add usb-host`). */
-        fun backendSupportsPassthrough(backendId: String): Boolean = backendId == "qemu"
+        /**
+         * QEMU: QMP add-fd + device_add usb-host. UML: usbipd + usbip-vhci in
+         * the guest kernel (see UmlUsbBridge / podroid-usbipd.c).
+         */
+        fun backendSupportsPassthrough(backendId: String): Boolean =
+            backendId == "qemu" || backendId == "uml"
+
+        /** One usbipd per device; SLIRP-facing port range 3240..3244. */
+        private const val MAX_UML_DEVICES = 5
 
         /**
          * Whether a device may be handed to the guest. usb-host takes the whole

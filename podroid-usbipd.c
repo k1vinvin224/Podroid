@@ -789,24 +789,29 @@ static int open_tcp_listener(const char *addr, uint16_t port) {
     return s;
 }
 
-// Receives the usbdevfs fd over SCM_RIGHTS from the app (single message).
+// Receives the usbdevfs fd over SCM_RIGHTS from the app. The daemon listens
+// and the app connects (it owns the granted fd and the lifecycle). Paths
+// starting with '@' are Linux abstract-namespace sockets, which is what the
+// app's LocalSocket(Namespace.ABSTRACT) creates.
 static int receive_fd(const char *path) {
     int s = socket(AF_UNIX, SOCK_STREAM, 0);
     if (s < 0) die("unix socket: %s", strerror(errno));
     struct sockaddr_un a = {0};
     a.sun_family = AF_UNIX;
-    if (strlen(path) >= sizeof(a.sun_path)) die("control path too long");
-    strcpy(a.sun_path, path);
-    // The app may still be creating its listener; retry briefly.
-    int rc = -1;
-    for (int i = 0; i < 50; i++) {
-        rc = connect(s, (struct sockaddr *)&a, sizeof(a));
-        if (rc == 0) break;
-        if (errno != ENOENT && errno != ECONNREFUSED) break;
-        usleep(100000);
+    const char *name = path;
+    size_t name_off = 0;
+    if (*path == '@') {
+        name = path + 1;                 // abstract: sun_path[0] stays NUL
+        name_off = 1;
     }
-    if (rc < 0)
-        die("connect control socket %s: %s", path, strerror(errno));
+    if (strlen(name) + name_off >= sizeof(a.sun_path)) die("control name too long");
+    strcpy(a.sun_path + name_off, name);
+    if (bind(s, (struct sockaddr *)&a, sizeof(a)) < 0)
+        die("bind control socket %s: %s", path, strerror(errno));
+    if (listen(s, 1) < 0) die("listen: %s", strerror(errno));
+    int conn = accept(s, NULL, NULL);
+    if (conn < 0) die("accept: %s", strerror(errno));
+    s = conn;
 
     struct msghdr msg = {0};
     uint8_t cmsg_buf[CMSG_SPACE(sizeof(int))];

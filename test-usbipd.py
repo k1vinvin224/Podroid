@@ -19,7 +19,7 @@ def recv_exact(s, n):
 
 def main():
     tmp = tempfile.mkdtemp()
-    ctrl = os.path.join(tmp, 'ctrl.sock')
+    ctrl = '@podroid_usbipd_test_%d' % os.getpid()
 
     devnull = os.open('/dev/null', os.O_RDWR)
     os.set_inheritable(devnull, True)
@@ -33,15 +33,11 @@ def main():
         print(proc.stderr.read().decode())
         return 1
 
-    # 1. act as the app: listen on the control socket, hand over the dummy fd
-    #    (usbipd connects out to us and waits for SCM_RIGHTS)
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind(ctrl)
-    listener.listen(1)
-    c, _ = listener.accept()
-    c.sendmsg([b'ok'], [(socket.SOL_SOCKET, socket.SCM_RIGHTS,
-                         struct.pack('i', devnull))])
-    time.sleep(0.2)
+    # 1. act as the app: usbipd listens on the control socket; we connect and
+    #    push the dummy fd (SCM_RIGHTS). '@' name = abstract namespace.
+    time.sleep(0.3)  # let usbipd bind
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.connect('\0' + ctrl.lstrip('@'))
 
     # wait for the TCP listener to come up
     for _ in range(50):
