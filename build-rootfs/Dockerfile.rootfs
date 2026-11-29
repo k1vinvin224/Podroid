@@ -11,6 +11,8 @@ COPY host-bridge /work/host-bridge
 RUN cd /work/host-bridge && make CC=gcc
 COPY overlay-normalize /work/overlay-normalize
 RUN cd /work/overlay-normalize && make CC=gcc
+COPY usbip-attach /work/usbip-attach
+RUN cd /work/usbip-attach && make CC=gcc
 
 # ── Stage 2: build the Alpine rootfs squashfs ───────────────────────────────
 FROM alpine:3.24 AS builder
@@ -31,6 +33,7 @@ RUN curl -L -o minirootfs.tar.gz \
 COPY --from=vsock-builder /work/vsock-agent/podroid-vsock-agent /work/rootfs/usr/local/bin/podroid-vsock-agent
 COPY --from=vsock-builder /work/host-bridge/podroid-hostd /work/rootfs/usr/local/bin/podroid-hostd
 COPY --from=vsock-builder /work/overlay-normalize/podroid-overlay-normalize /work/rootfs/usr/local/bin/podroid-overlay-normalize
+COPY --from=vsock-builder /work/usbip-attach/podroid-usbip-attach /work/rootfs/usr/local/sbin/podroid-usbip-attach
 
 ARG SYSTEM_VERSION=0
 ENV SYSTEM_VERSION=${SYSTEM_VERSION}

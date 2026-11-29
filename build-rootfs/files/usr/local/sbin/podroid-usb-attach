@@ -14,24 +14,21 @@
 # too, but this makes manual runs safe.
 
 [ "$(sed -n 's/.*podroid\.backend=\([a-z]*\).*/\1/p' /proc/cmdline)" = "uml" ] || exit 0
-command -v usbip >/dev/null 2>&1 || exit 0
+command -v podroid-usbip-attach >/dev/null 2>&1 || exit 0
 
 HOST=10.0.2.2
 
 while :; do
-    # One line per exported device; podroid-usbipd always uses busid "1-1".
-    BUSIDS=$(usbip list -r "$HOST" 2>/dev/null | sed -n 's/^ *\([0-9]\+-[0-9]\+\): .*/\1/p')
-    if [ -n "$BUSIDS" ]; then
-        ATTACHED=$(usbip port 2>/dev/null | sed -n 's/.*Port [0-9]*.*busid \([^,]*\).*/\1/p')
-        for b in $BUSIDS; do
-            case " $ATTACHED " in
-                *" $b "*) ;;
-                *)
-                    echo "podroid-usb: attaching $b from $HOST" > /dev/console
-                    usbip attach -r "$HOST" -b "$b" 2>/dev/null
-                    ;;
-            esac
-        done
-    fi
+    # podroid-usbipd exports exactly one device ("1-1") per TCP port; the
+    # attach tool does the import handshake itself, so we just probe ports
+    # 3240..3244 and attach whatever answers. The tool no-ops on ports with
+    # no usbipd, and the kernel rejects double-attach with EBUSY, so the
+    # loop is idempotent.
+    for PORT in 3240 3241 3242 3243 3244; do
+        if timeout 2 sh -c "exec 3<>/dev/tcp/$HOST/$PORT" 2>/dev/null; then
+            echo "podroid-usb: attaching from $HOST:$PORT" > /dev/console
+            podroid-usbip-attach -r "$HOST" -p "$PORT" > /dev/console 2>&1
+        fi
+    done
     sleep 3
 done
