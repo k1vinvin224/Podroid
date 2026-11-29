@@ -32,6 +32,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <stddef.h>
 
 // Termux's kernel headers ship an older usbdevice_fs.h; define what's missing.
 #ifndef USBDEVFS_DISCONNECT
@@ -806,7 +807,12 @@ static int receive_fd(const char *path) {
     }
     if (strlen(name) + name_off >= sizeof(a.sun_path)) die("control name too long");
     strcpy(a.sun_path + name_off, name);
-    if (bind(s, (struct sockaddr *)&a, sizeof(a)) < 0)
+    // Abstract-namespace names are compared over the full address length,
+    // so pass exactly offsetof(sun_path) + 1 + strlen(name) - the same
+    // convention Android's LocalSocketAddress(Namespace.ABSTRACT) uses.
+    socklen_t alen = (socklen_t)(offsetof(struct sockaddr_un, sun_path) +
+                                 name_off + strlen(name));
+    if (bind(s, (struct sockaddr *)&a, alen) < 0)
         die("bind control socket %s: %s", path, strerror(errno));
     if (listen(s, 1) < 0) die("listen: %s", strerror(errno));
     int conn = accept(s, NULL, NULL);
