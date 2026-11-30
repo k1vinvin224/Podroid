@@ -48,4 +48,4 @@ jobs:
         with:
           name: podroid-debug-apk
           path: ${{ steps.apk.outputs.path }}
-          retention-days: 30
+          retention-days: 3
