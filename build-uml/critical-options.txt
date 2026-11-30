@@ -13,3 +13,10 @@ CONFIG_NETFILTER_XT_MATCH_COMMENT
 CONFIG_NFT_COMPAT
 CONFIG_CONFIGFS_FS
 CONFIG_SECCOMP
+# USB Wi-Fi passthrough (wifi.config). RFKILL gates the whole wireless stack;
+# the rest must be =y so an attached dongle probes without modprobe.
+CONFIG_RFKILL
+CONFIG_CFG80211
+CONFIG_MAC80211
+CONFIG_RTW88
+CONFIG_RTW88_8812AU

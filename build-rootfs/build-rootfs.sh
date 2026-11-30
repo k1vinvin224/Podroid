@@ -109,6 +109,7 @@ cp /work/files/etc/init.d/podroid-vsock     "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-hostd     "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-downloads "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-migrate   "$ROOTFS/etc/init.d/"
+cp /work/files/etc/init.d/podroid-usb       "$ROOTFS/etc/init.d/"
 chmod +x "$ROOTFS/etc/init.d/podroid-"*
 
 # Copy /usr/local/bin scripts (resize daemon + login wrapper + getty selector)
@@ -135,6 +136,16 @@ ln -sf podroid-hostd "$ROOTFS/usr/local/bin/podroid-headless"
 ln -sf podroid-hostd "$ROOTFS/usr/local/bin/podroid-server"
 ln -sf podroid-hostd "$ROOTFS/usr/local/bin/podroid-phone-ip"
 chmod +x "$ROOTFS/usr/local/bin/podroid-"*
+
+# USB/IP passthrough helpers. podroid-usbip-attach (the C attach tool) is
+# COPY'd from the vsock-builder stage into /usr/local/sbin; podroid-usb-attach
+# is the polling watcher started by the podroid-usb init script. Both must be
+# executable (cross-arch COPY can drop the mode bit).
+mkdir -p "$ROOTFS/usr/local/sbin"
+cp /work/files/usr/local/sbin/podroid-usb-attach "$ROOTFS/usr/local/sbin/"
+chmod 0755 "$ROOTFS/usr/local/sbin/podroid-usb-attach"
+chmod 0755 "$ROOTFS/usr/local/sbin/podroid-usbip-attach" 2>/dev/null || \
+    echo "WARN: podroid-usbip-attach missing from rootfs"
 # vsock agent's initial forward table (read at podroid-vsock startup).
 mkdir -p "$ROOTFS/etc/podroid"
 cp /work/files/etc/podroid/forwards.conf "$ROOTFS/etc/podroid/forwards.conf"

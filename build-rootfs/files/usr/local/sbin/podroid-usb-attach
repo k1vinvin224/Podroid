@@ -3,31 +3,31 @@
 #
 # The Android app exports each UsbManager-granted device through its own
 # podroid-usbipd instance (see podroid-usbipd.c), all on 10.0.2.2, ports
-# 3240+. Every usbipd answers `usbip list -r` with exactly one device,
-# busid "1-1", so multiple devices show up as several "1-1" entries and
-# vhci accepts each attach on its next free port. This watcher polls and
-# attaches any busid not yet attached, covering boot-time and hot-plug;
-# vanished devices drop out of the remote list and vhci reports them dead
-# on its own.
+# 3240+. Every usbipd answers the import handshake with exactly one device,
+# busid "1-1", so multiple devices show up on separate ports and vhci accepts
+# each attach on its next free port. This watcher polls and attaches whatever
+# answers, covering boot-time and hot-plug; vanished devices drop out and vhci
+# reports them dead on its own.
 #
-# Exits immediately when the backend is not UML; the init script guards
-# too, but this makes manual runs safe.
+# Exits immediately when the backend is not UML; the init script guards too,
+# but this makes manual runs safe.
+#
+# The attach tool connects itself, so no /dev/tcp probe is needed: with no
+# usbipd listening (or the device already attached) it exits non-zero quickly
+# and silently. The kernel rejects double-attach of the same device with EBUSY,
+# so re-running is idempotent.
 
 [ "$(sed -n 's/.*podroid\.backend=\([a-z]*\).*/\1/p' /proc/cmdline)" = "uml" ] || exit 0
-command -v podroid-usbip-attach >/dev/null 2>&1 || exit 0
+
+ATTACH=/usr/local/sbin/podroid-usbip-attach
+[ -x "$ATTACH" ] || exit 0
 
 HOST=10.0.2.2
 
 while :; do
-    # podroid-usbipd exports exactly one device ("1-1") per TCP port; the
-    # attach tool does the import handshake itself, so we just probe ports
-    # 3240..3244 and attach whatever answers. The tool no-ops on ports with
-    # no usbipd, and the kernel rejects double-attach with EBUSY, so the
-    # loop is idempotent.
     for PORT in 3240 3241 3242 3243 3244; do
-        if timeout 2 sh -c "exec 3<>/dev/tcp/$HOST/$PORT" 2>/dev/null; then
-            echo "podroid-usb: attaching from $HOST:$PORT" > /dev/console
-            podroid-usbip-attach -r "$HOST" -p "$PORT" > /dev/console 2>&1
+        if "$ATTACH" -r "$HOST" -p "$PORT" >/dev/null 2>&1; then
+            echo "podroid-usb: attached from $HOST:$PORT" > /dev/console
         fi
     done
     sleep 3

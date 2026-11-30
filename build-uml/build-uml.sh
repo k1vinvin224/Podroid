@@ -32,7 +32,7 @@ if [ -f "$HERE/kernel/debug-abort-trace.patch" ]; then
 fi
 
 KDIR="$HERE/kernel"
-BASE_FRAGS="config/docker.config config/smp.config $KDIR/netfilter.config $KDIR/usbip.config $KDIR/podroid-parity.config $KDIR/podroid-uml-extra.config"
+BASE_FRAGS="config/docker.config config/smp.config $KDIR/netfilter.config $KDIR/usbip.config $KDIR/wifi.config $KDIR/podroid-parity.config $KDIR/podroid-uml-extra.config"
 
 # The stub is linked with -n (no page alignment), so its PT_LOAD p_align is 8
 # and -z max-page-size has no effect on it. It is exec'd by the kernel at a

@@ -17,8 +17,10 @@ podroid_usb_enabled() {
 
 start() {
     podroid_usb_enabled || return 0
-    command -v usbip >/dev/null 2>&1 || {
-        einfo "usbip tool not installed; USB passthrough disabled"
+    # Alpine ships no usbip userspace here (the package was dropped); the
+    # watcher talks to podroid-usbipd with Podroid's own static attach tool.
+    command -v podroid-usbip-attach >/dev/null 2>&1 || {
+        einfo "podroid-usbip-attach not installed; USB passthrough disabled"
         return 0
     }
     ebegin "Starting USB passthrough watcher"
@@ -32,8 +34,5 @@ stop() {
     podroid_usb_enabled || return 0
     ebegin "Stopping USB passthrough watcher"
     start-stop-daemon --stop --pidfile /run/podroid-usb.pid
-    # Detach everything so the vhci ports are free for the next boot; usbipd
-    # on the host is dying with the VM anyway, this just cleans the guest side.
-    usbip detach --all 2>/dev/null
     eend $?
 }
