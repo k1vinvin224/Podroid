@@ -7,6 +7,11 @@ name: build-uml
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
 
 jobs:
   build:

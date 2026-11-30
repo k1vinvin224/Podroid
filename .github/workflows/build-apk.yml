@@ -7,6 +7,11 @@ name: build-apk
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
 
 jobs:
   build:
