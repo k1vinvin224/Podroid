@@ -27,7 +27,9 @@ class SetupViewModel @Inject constructor(
      * so on an AVF device this can briefly read available; the choice is inert
      * on AVF anyway (no QMP, no qemu-xhci) and Settings shows the correct gate.
      */
-    fun usbPassthroughAvailable(): Boolean = engine.backendId == "qemu"
+    // UML passthrough rides on usbipd + vhci (see UmlUsbBridge).
+fun usbPassthroughAvailable(): Boolean =
+    engine.backendId == "qemu" || engine.backendId == "uml"
 
     /**
      * Persists all setup choices in a single DataStore transaction so a process

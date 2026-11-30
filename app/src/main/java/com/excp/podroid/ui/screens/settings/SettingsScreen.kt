@@ -148,7 +148,8 @@ fun SettingsScreen(
     // the USB row without a re-navigation. A `remember { }` with no key used
     // to cache these forever, including a pre-first-pick QEMU seed (#66).
     val activeBackendId by viewModel.activeBackendIdFlow.collectAsStateWithLifecycle()
-    val isUsbPassthroughAvailable = activeBackendId == "qemu"
+    // UML now passes USB through usbipd (UmlUsbBridge), not QEMU's usb-host.
+val isUsbPassthroughAvailable = activeBackendId == "qemu" || activeBackendId == "uml"
     val backendFallback by viewModel.backendFallback.collectAsStateWithLifecycle()
     val avfUsable by viewModel.avfUsable.collectAsStateWithLifecycle()
     val umlInfo by viewModel.umlInfo.collectAsStateWithLifecycle()
