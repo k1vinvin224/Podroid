@@ -89,7 +89,18 @@ if [ "$UML" = 1 ] && grep -q 'podroid\.probe=1' /proc/cmdline 2>/dev/null; then
     ip route add default via 10.0.2.2 dev "$_nic" 2>/dev/null || { _d "route add failed on $_nic"; _probe_fail net; }
     _dns=$(sed -n 's/.*podroid\.dns=\([0-9.]*\).*/\1/p' /proc/cmdline 2>/dev/null || true)
     [ -n "$_dns" ] || { _d "dns no podroid.dns= on cmdline"; _probe_fail net; }
-    nslookup dl-cdn.alpinelinux.org "$_dns" > /dev/null 2>&1 || { _d "dns lookup failed via $_dns"; _probe_fail net; }
+    # The device's resolver may not answer plain UDP/53 (some gateways don't,
+    # and Android often resolves via DoT instead) - fall through the SLIRP
+    # built-in resolver and public ones until one answers.
+    _ok=""
+    for _srv in "$_dns" 10.0.2.3 8.8.8.8 1.1.1.1; do
+        if nslookup dl-cdn.alpinelinux.org "$_srv" > /dev/null 2>&1; then
+            _ok=$_srv
+            break
+        fi
+        _d "dns lookup failed via $_srv"
+    done
+    [ -n "$_ok" ] || _probe_fail net
 
     echo "PODROID-PROBE: PASS" > /dev/console
     poweroff -f
