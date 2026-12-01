@@ -38,6 +38,7 @@ Commands:
   qemu          Build QEMU + podroid-bridge + podroid-launcher
   uml           Build UML kernels (4K/16K) + stubs + supervisor + GPL source tarball (out/)
   apk           Build the Android APK (also builds libtermux.so via Gradle NDK)
+  uml-only      Build rootfs + UML kernels + APK (skip QEMU & initramfs)
   deploy        Build APK, uninstall old version, and install to device
   test          Perform full build, install, and automated boot validation
   clean         Remove build artifacts and temporary containers
@@ -282,6 +283,7 @@ case "$1" in
     qemu)      build_qemu ;;
     uml)       build_uml ;;
     apk)       build_apk ;;
+    uml-only)  build_rootfs && build_uml && build_apk ;;
     deploy)    build_apk && deploy_apk ;;
     test)      run_boot_test ;;
     all)
