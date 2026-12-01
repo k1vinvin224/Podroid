@@ -379,15 +379,23 @@ class UmlEngine @Inject constructor(
                 bootTimedOut = true
                 terminate(proc)
             } else {
-                // Unlike QEMU and AVF there is no "promote to Running anyway":
-                // a UML boot that never prints Ready! counts as UML failing here.
+                // Safety net: if "Ready!" isn't detected within
+                // BOOT_READY_SAFETY_MS, promote to Running anyway (QEMU does
+                // the same). The UML guest may print "Ready!" to a different
+                // console or the serial socket may deliver it late/encoded —
+                // killing the VM because of a missed marker would strand USB
+                // passthrough, port forwarding, and every other Running-
+                // dependent feature.
                 scope.launch {
                     delay(BOOT_READY_SAFETY_MS)
                     if (_state.value is VmState.Starting &&
                         process?.isAlive == true && !cleanedUp.get() && !_stopping.value) {
-                        Log.w(TAG, "Ready! not detected within ${BOOT_READY_SAFETY_MS / 1000}s, stopping UML")
-                        bootTimedOut = true
-                        terminate(proc)
+                        Log.w(TAG, "Ready! not detected within ${BOOT_READY_SAFETY_MS / 1000}s - promoting to Running")
+                        _bootStage.value = "Ready"
+                        _runningSinceMs = System.currentTimeMillis()
+                        persistBootDuration()
+                        _state.value = VmState.Running
+                        autoStartBridge()
                     }
                 }
             }
